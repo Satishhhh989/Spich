@@ -20,10 +20,6 @@ A Python GUI application that listens to your speech, transcribes it in real-tim
 ## Requirements
 ### Python Version
 - **Python 3.8+** recommended
-### Dependencies
-Install all dependencies with:
-```bash
-pip install speechrecognition pyttsx3 pypiwin32 pywin32 pillow pyaudio
 System Prerequisites
 A working microphone recognized by Windows
 A default printer set in Windows
@@ -58,3 +54,8 @@ License:
 This project is free to use and modify.
 
 
+
+### Dependencies
+Install all dependencies with:
+```bash
+pip install speechrecognition pyttsx3 pypiwin32 pywin32 pillow pyaudio
