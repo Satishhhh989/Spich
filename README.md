@@ -58,4 +58,5 @@ This project is free to use and modify.
 ### Dependencies
 Install all dependencies with:
 ```bash
-pip install speechrecognition pyttsx3 pypiwin32 pywin32 pillow pyaudio
+pip install -r requirements.txt
+```
