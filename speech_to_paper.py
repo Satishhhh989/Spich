@@ -1,5 +1,5 @@
 import tkinter as tk
-from tkinter import scrolledtext, messagebox
+from tkinter import scrolledtext, messagebox, simpledialog
 import threading
 import speech_recognition as sr
 import pyttsx3
@@ -15,19 +15,21 @@ class SpeechToTextAssistant:
         self.root.title("Speech-to-Text Paper Writing Assistant")
         self.root.state('zoomed')
         
-        self.recognizer = sr.Recognizer()
-        self.microphone = sr.Microphone()
-        self.tts_engine = pyttsx3.init()
-        
-        self.setup_tts()
+        self._initialize_components()
         self.setup_variables()
         self.setup_gui()
         self.calibrate_microphone()
         
         self.listening = False
         self.listen_thread = None
-        
-    def setup_tts(self):
+
+    def _initialize_components(self):
+        self.recognizer = sr.Recognizer()
+        self.microphone = sr.Microphone()
+        self.tts_engine = pyttsx3.init()
+        self._setup_tts()
+
+    def _setup_tts(self):
         voices = self.tts_engine.getProperty('voices')
         if voices:
             for voice in voices:
@@ -49,6 +51,13 @@ class SpeechToTextAssistant:
         main_frame = tk.Frame(self.root, bg='#f0f0f0')
         main_frame.pack(fill=tk.BOTH, expand=True, padx=20, pady=20)
         
+        menubar = tk.Menu(self.root)
+        self.root.config(menu=menubar)
+
+        settings_menu = tk.Menu(menubar, tearoff=0)
+        menubar.add_cascade(label="Settings", menu=settings_menu)
+        settings_menu.add_command(label="Set Word Limit", command=self.prompt_for_word_limit)
+
         info_frame = tk.Frame(main_frame, bg='#f0f0f0')
         info_frame.pack(fill=tk.X, pady=(0, 10))
         
@@ -89,6 +98,16 @@ class SpeechToTextAssistant:
                                     font=('Arial', 10), bg='#f0f0f0', fg='#666666')
         self.status_label.pack()
         
+    def prompt_for_word_limit(self):
+        new_limit = simpledialog.askinteger("Set Word Limit", "Enter new word limit per page:",
+                                            parent=self.root,
+                                            minvalue=1,
+                                            initialvalue=self.word_limit)
+        if new_limit is not None:
+            self.word_limit = new_limit
+            self.update_display()
+            messagebox.showinfo("Success", f"Word limit updated to {self.word_limit}.")
+
     def calibrate_microphone(self):
         try:
             with self.microphone as source:
@@ -128,30 +147,41 @@ class SpeechToTextAssistant:
         text = text.strip()
         if not text:
             return
-            
+
+        if self._handle_voice_commands(text):
+            return
+
+        self._append_text(text)
+        self._check_word_limit()
+
+    def _handle_voice_commands(self, text):
         text_lower = text.lower()
-        
+
         if self.waiting_for_response:
             if "save" in text_lower:
                 self.save_current_page()
                 self.waiting_for_response = False
-                return
+                return True
             elif "continue" in text_lower:
                 self.waiting_for_response = False
                 self.root.after(0, lambda: self.status_label.config(text="Listening..."))
-                return
-        
+                return True
+
         if "end this program" in text_lower:
             self.end_program()
-            return
-            
+            return True
+
+        return False
+
+    def _append_text(self, text):
         if self.current_text and not self.current_text.endswith(' '):
             self.current_text += ' '
         self.current_text += text
         
         self.word_count = self.count_words(self.current_text)
         self.update_display()
-        
+
+    def _check_word_limit(self):
         if self.word_count >= self.word_limit and not self.waiting_for_response:
             self.waiting_for_response = True
             self.root.after(0, lambda: self.status_label.config(text="Word limit reached - waiting for response"))
@@ -219,12 +249,28 @@ class SpeechToTextAssistant:
         timestamp = datetime.now().strftime("%Y%m%d_%H%M%S")
         filename = f"speech_to_text_document_{timestamp}.txt"
         
+        total_pages = len(self.pages_content)
+        total_words = sum(self.count_words(content) for content in self.pages_content.values())
+        save_time = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+
         try:
             with open(filename, 'w', encoding='utf-8') as file:
+                # Write header
+                file.write("="*50 + "\n")
+                file.write("Speech-to-Text Document\n")
+                file.write("="*50 + "\n")
+                file.write(f"Date Saved: {save_time}\n")
+                file.write(f"Total Pages: {total_pages}\n")
+                file.write(f"Total Words: {total_words}\n")
+                file.write("="*50 + "\n\n")
+
+                # Write page content
                 for page_num in sorted(self.pages_content.keys()):
-                    file.write(f"=== Page {page_num} ===\n\n")
-                    file.write(self.pages_content[page_num])
-                    file.write("\n\n" + "="*50 + "\n\n")
+                    page_content = self.pages_content[page_num]
+                    page_word_count = self.count_words(page_content)
+                    file.write(f"--- Page {page_num} (Words: {page_word_count}) ---\n\n")
+                    file.write(page_content)
+                    file.write(f"\n\n--- End of Page {page_num} ---\n\n")
                     
             return filename
         except Exception as e:
